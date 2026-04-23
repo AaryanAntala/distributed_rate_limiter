@@ -1,0 +1,25 @@
+server:
+  port: 8080
+
+rate-limiter:
+  # Available strategies: LOCAL, OPTIMISTIC, LUA
+  strategy: LOCAL
+  capacity: 100
+  refill-rate-per-minute: 100
+
+spring:
+  application:
+    name: rate-limiter-service
+
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      # password: ${REDIS_PASSWORD:}   # uncomment if Redis requires auth
+      timeout: 2000ms                  # connection / command timeout
+      lettuce:
+        pool:
+          max-active: 16              # max concurrent connections
+          max-idle: 8
+          min-idle: 2
+          max-wait: 1000ms            # block time when pool exhausted
