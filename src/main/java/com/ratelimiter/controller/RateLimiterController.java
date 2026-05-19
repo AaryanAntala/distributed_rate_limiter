@@ -2,6 +2,7 @@ package com.ratelimiter.controller;
 
 import com.ratelimiter.service.GroundTruthService;
 import com.ratelimiter.service.MetricsLogger;
+import com.ratelimiter.service.RateLimitResult;
 import com.ratelimiter.service.RateLimiterService;
 import com.ratelimiter.service.StatsService;
 import lombok.RequiredArgsConstructor;
@@ -36,7 +37,8 @@ public class RateLimiterController {
         groundTruthService.recordRequest(userId);
 
         // 3. Call RateLimiterService
-        boolean allowed = rateLimiterService.isAllowed(userId);
+        RateLimitResult result = rateLimiterService.check(userId);
+        boolean allowed = result.allowed();
 
         // 4. Record outcome in StatsService
         if (allowed) {
@@ -46,7 +48,7 @@ public class RateLimiterController {
         }
 
         // 5. Log result using MetricsLogger (strategy resolved internally)
-        metricsLogger.logMetrics(userId, allowed);
+        metricsLogger.logMetrics(userId, allowed, result.retries());
 
         // 6. Return response
         if (allowed) {

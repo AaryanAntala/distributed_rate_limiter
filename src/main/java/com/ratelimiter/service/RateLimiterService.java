@@ -13,7 +13,7 @@ public interface RateLimiterService {
      * Determines whether the request from the given user is within the allowed rate.
      *
      * @param userId unique identifier for the requesting client
-     * @return {@code true} if the request is allowed; {@code false} if it should be blocked
+     * @return result containing the allow/block decision and retry count
      */
-    boolean isAllowed(String userId);
+    RateLimitResult check(String userId);
 }

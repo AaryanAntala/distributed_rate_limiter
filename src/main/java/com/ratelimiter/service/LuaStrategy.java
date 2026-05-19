@@ -12,13 +12,7 @@ import jakarta.annotation.PostConstruct;
 import java.util.Collections;
 import java.util.List;
 
-/**
- * Distributed Token Bucket implementation of {@link RateLimitStrategy}
- * backed by Redis and a Lua script for atomicity.
- *
- * <p>Loads the script from {@code classpath:scripts/token_bucket.lua} once
- * at startup and executes it via {@link StringRedisTemplate}.
- */
+
 @Slf4j
 @Component("luaStrategy")
 public class LuaStrategy implements RateLimitStrategy {
@@ -50,14 +44,9 @@ public class LuaStrategy implements RateLimitStrategy {
         log.info("Initialized Lua script for rate limiting from scripts/token_bucket.lua");
     }
 
-    /**
-     * {@inheritDoc}
-     *
-     * <p>Executes the atomic Lua script in Redis to calculate refilled tokens
-     * and consume a token if available.
-     */
+
     @Override
-    public boolean allowRequest(String userId) {
+    public RateLimitResult allowRequest(String userId) {
         // Prepare KEYS[1]
         String key = "rate_limit:user:" + userId;
         List<String> keys = Collections.singletonList(key);
@@ -86,11 +75,11 @@ public class LuaStrategy implements RateLimitStrategy {
             boolean allowed = (result != null && result == 1L);
 
             log.debug("Lua strategy for user {} -> allowed: {}", userId, allowed);
-            return allowed;
+            return allowed ? RateLimitResult.allow() : RateLimitResult.block();
         } catch (Exception e) {
             log.error("Error executing rate limit Lua script for user {}", userId, e);
             // Fail closed: deny request if Redis is unreachable or script fails
-            return false;
+            return RateLimitResult.block();
         }
     }
 }

@@ -10,13 +10,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.List;
 
-/**
- * Distributed Token Bucket implementation of {@link RateLimitStrategy}
- * backed by Redis using optimistic locking (WATCH/MULTI/EXEC).
- *
- * <p>Retries up to {@value #MAX_RETRIES} times if another client
- * modifies the bucket state while a transaction is pending.
- */
+
 @Slf4j
 @Component("optimisticStrategy")
 public class OptimisticStrategy implements RateLimitStrategy {
@@ -36,7 +30,7 @@ public class OptimisticStrategy implements RateLimitStrategy {
     }
 
     @Override
-    public boolean allowRequest(String userId) {
+    public RateLimitResult allowRequest(String userId) {
         String tokensKey = "ratelimit:opt:tokens:" + userId;
         String timeKey = "ratelimit:opt:time:" + userId;
         double refillRatePerMs = refillRatePerMinute / 60_000.0;
@@ -68,7 +62,7 @@ public class OptimisticStrategy implements RateLimitStrategy {
                         } else {
                             tokens = Double.parseDouble(tokensStr);
                             lastRefill = Long.parseLong(timeStr);
-                            
+
                             // 3. Calculate refill
                             long elapsedMs = Math.max(0, now - lastRefill);
                             double tokensToAdd = elapsedMs * refillRatePerMs;
@@ -102,21 +96,24 @@ public class OptimisticStrategy implements RateLimitStrategy {
                     continue; // Retry loop
                 }
 
+                // retries = number of attempts that *failed* before this one succeeded
+                int retries = attempt - 1;
+
                 // If we fast-failed because tokens < 1, our List contains [FALSE]
                 if (txResults.size() == 1 && txResults.get(0).equals(Boolean.FALSE)) {
-                    return false;
+                    return RateLimitResult.of(false, retries);
                 }
 
                 // EXEC succeeded
-                return true;
+                return RateLimitResult.of(true, retries);
 
             } catch (Exception e) {
                 log.error("Error executing optimistic rate limit for user {}", userId, e);
-                return false; // Fail closed on exceptions connecting to Redis
+                return RateLimitResult.of(false, attempt - 1); // Fail closed on exceptions
             }
         }
 
         log.warn("Exceeded max retries ({}) for optimistic rate limiting user {}", MAX_RETRIES, userId);
-        return false; // Fail closed if we keep getting concurrent modification collisions
+        return RateLimitResult.of(false, MAX_RETRIES); // Fail closed after exhausting retries
     }
 }

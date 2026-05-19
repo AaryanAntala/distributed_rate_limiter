@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
  * <p>Delegates the actual rate limiting logic to the {@link RateLimitStrategy}
  * designated by the {@link StrategySelector}.
  */
+
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -18,15 +19,15 @@ public class TokenBucketService implements RateLimiterService {
     private final StrategySelector strategySelector;
 
     @Override
-    public boolean isAllowed(String userId) {
+    public RateLimitResult check(String userId) {
         RateLimitStrategy strategy = strategySelector.getActiveStrategy();
-        boolean allowed = strategy.allowRequest(userId);
+        RateLimitResult result = strategy.allowRequest(userId);
 
         if (log.isDebugEnabled()) {
-            log.debug("User {} allowed: {} (Strategy: {})", 
-                userId, allowed, strategy.getClass().getSimpleName());
+            log.debug("User {} allowed: {} retries: {} (Strategy: {})",
+                    userId, result.allowed(), result.retries(), strategy.getClass().getSimpleName());
         }
 
-        return allowed;
+        return result;
     }
 }

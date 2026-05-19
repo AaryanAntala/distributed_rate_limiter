@@ -19,24 +19,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
-/**
- * Concurrency tests verifying that no rate-limiting strategy allows more requests
- * than the configured capacity under heavy parallel load.
- *
- * <p><b>Design:</b>
- * <ul>
- *   <li>200 threads all fire simultaneously for the same {@code user_id}.</li>
- *   <li>A {@link CountDownLatch} "starting gun" ensures maximum contention.</li>
- *   <li>The allowed count must be {@code ≤ capacity} — any over-count reveals a race condition.</li>
- * </ul>
- *
- * <p><b>Strategies tested:</b>
- * <ul>
- *   <li>{@link LocalTokenBucketStrategy} — in-memory, uses {@code synchronized(bucket)}</li>
- *   <li>{@link OptimisticStrategy}        — Redis WATCH/MULTI/EXEC (mocked)</li>
- *   <li>{@link LuaStrategy}               — Redis Lua script (mocked)</li>
- * </ul>
- */
+
 @DisplayName("Rate Limiter Concurrency Tests")
 class ConcurrencyTest {
 
@@ -78,7 +61,7 @@ class ConcurrencyTest {
                     ready.countDown();         // signal this thread is ready
                     start.await();             // wait for the starting gun
 
-                    if (strategy.allowRequest(USER_ID)) {
+                    if (strategy.allowRequest(USER_ID).allowed()) {
                         allowed.incrementAndGet();
                     }
                 } catch (InterruptedException e) {
@@ -133,7 +116,7 @@ class ConcurrencyTest {
 
         // Intercept execute(SessionCallback) and delegate to our in-memory bucket
         when(tpl.execute(any(SessionCallback.class))).thenAnswer(inv -> {
-            boolean ok = delegate.allowRequest(USER_ID);
+            boolean ok = delegate.allowRequest(USER_ID).allowed();
             // Return [TRUE] to simulate EXEC success + allowed,
             //        [FALSE] to simulate fast-fail (blocked)
             return ok ? List.of("OK", "OK") : List.of(Boolean.FALSE);
@@ -158,7 +141,7 @@ class ConcurrencyTest {
         LuaStrategy lua = new LuaStrategy(tpl);
         // Mock the Lua execution to delegate to in-memory bucket
         when(tpl.execute(any(), anyList(), any(Object[].class))).thenAnswer(inv ->
-                delegate.allowRequest(USER_ID) ? 1L : 0L);
+                delegate.allowRequest(USER_ID).allowed() ? 1L : 0L);
 
         // Call @PostConstruct manually (normally invoked by Spring)
         try {

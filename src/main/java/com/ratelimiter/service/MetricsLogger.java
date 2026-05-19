@@ -44,11 +44,6 @@ public class MetricsLogger {
     @Value("${rate-limiter.metrics.file-path:metrics.csv}")
     private String metricsFilePath;
 
-    /**
-     * Injected lazily to break the potential circular dependency:
-     * StrategySelector → RateLimitStrategy beans → (no dep on MetricsLogger)
-     * MetricsLogger → StrategySelector (lazy, resolved after context is ready)
-     */
     private final StrategySelector strategySelector;
 
     public MetricsLogger(@Lazy StrategySelector strategySelector) {
@@ -57,10 +52,15 @@ public class MetricsLogger {
 
     // ─── State ────────────────────────────────────────────────────────────────
 
-    private static final String HEADER = "seq,timestamp_iso,epoch_ms,user_id,status,strategy\n";
+    private static final String HEADER =
+            "seq,timestamp_iso,epoch_ms,experiment_id,instance_id,user_id,status,strategy,retries\n";
 
     private final AtomicLong sequenceCounter = new AtomicLong(0);
     private BufferedWriter writer;
+
+    /** Read once at startup from env vars; written into every CSV row. */
+    private final String experimentId = System.getenv().getOrDefault("EXPERIMENT_ID", "UNSET");
+    private final String instanceId   = System.getenv().getOrDefault("INSTANCE_ID", "UNSET");
 
     // ─── Lifecycle ────────────────────────────────────────────────────────────
 
@@ -100,19 +100,8 @@ public class MetricsLogger {
         }
     }
 
-    // ─── Write ────────────────────────────────────────────────────────────────
 
-    /**
-     * Appends one research-grade CSV record.
-     *
-     * <p>
-     * Strategy name is resolved from {@link StrategySelector} automatically —
-     * callers pass only {@code userId} and the rate-limit decision.
-     *
-     * @param userId    the requesting user
-     * @param isAllowed {@code true} → ALLOWED, {@code false} → BLOCKED
-     */
-    public void logMetrics(String userId, boolean isAllowed) {
+    public void logMetrics(String userId, boolean isAllowed, int retries) {
         if (writer == null)
             return;
 
@@ -126,9 +115,12 @@ public class MetricsLogger {
         String record = seq + ","
                 + now.toString() + ","
                 + now.toEpochMilli() + ","
+                + experimentId + ","
+                + instanceId + ","
                 + userId + ","
                 + status + ","
-                + strategy + "\n";
+                + strategy + ","
+                + retries + "\n";
 
         synchronized (this) {
             try {
@@ -143,10 +135,6 @@ public class MetricsLogger {
 
     // ─── Archive ──────────────────────────────────────────────────────────────
 
-    /**
-     * Archives current CSV to {@code metrics_<epochMs>.csv} and opens a fresh file.
-     * Sequence counter is NOT reset so seq numbers remain globally unique.
-     */
     public synchronized void archiveAndReset() {
         try {
             if (writer != null) {

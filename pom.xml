@@ -44,6 +44,15 @@
             <artifactId>lettuce-core</artifactId>
         </dependency>
 
+        <!-- commons-pool2 enables Lettuce connection pooling.
+             Without this, Spring Boot's `spring.data.redis.lettuce.pool.*` config
+             is silently ignored and Lettuce uses a single shared connection,
+             which serializes high-concurrency workloads. Required for the experiments. -->
+        <dependency>
+            <groupId>org.apache.commons</groupId>
+            <artifactId>commons-pool2</artifactId>
+        </dependency>
+
         <!-- Lombok -->
         <dependency>
             <groupId>org.projectlombok</groupId>

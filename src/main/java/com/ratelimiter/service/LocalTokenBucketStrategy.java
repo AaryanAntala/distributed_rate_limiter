@@ -15,6 +15,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * Capacity and refill rate are loaded from {@code application.yml} to
  * match the behaviour of {@link LuaStrategy} and {@link OptimisticStrategy}.
  */
+
 @Component("localStrategy")
 public class LocalTokenBucketStrategy implements RateLimitStrategy {
 
@@ -35,7 +36,7 @@ public class LocalTokenBucketStrategy implements RateLimitStrategy {
     }
 
     @Override
-    public boolean allowRequest(String userId) {
+    public RateLimitResult allowRequest(String userId) {
         BucketState bucket = buckets.computeIfAbsent(
                 userId,
                 id -> new BucketState(capacity, System.currentTimeMillis())
@@ -46,9 +47,9 @@ public class LocalTokenBucketStrategy implements RateLimitStrategy {
 
             if (bucket.getTokens() >= 1.0) {
                 bucket.setTokens(bucket.getTokens() - 1.0);
-                return true;
+                return RateLimitResult.allow();
             }
-            return false;
+            return RateLimitResult.block();
         }
     }
 

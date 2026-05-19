@@ -14,18 +14,7 @@ public class StrategySelector {
 
     private final RateLimitStrategy activeStrategy;
 
-    /**
-     * Constructs the selector and wires the appropriate strategy.
-     *
-     * <p>
-     * Spring injects all beans implementing {@link RateLimitStrategy} into the
-     * {@code strategies} map,
-     * keyed by their bean name (e.g., "localStrategy", "luaStrategy",
-     * "optimisticStrategy").
-     *
-     * @param strategies   map of all available strategy beans
-     * @param strategyType the configured strategy type from application.yml
-     */
+
     public StrategySelector(
             Map<String, RateLimitStrategy> strategies,
             @Value("${rate-limiter.strategy:LOCAL}") StrategyType strategyType) {
@@ -42,9 +31,6 @@ public class StrategySelector {
         }
     }
 
-    /**
-     * Returns the active strategy based on application configuration.
-     */
     public RateLimitStrategy getActiveStrategy() {
         return activeStrategy;
     }

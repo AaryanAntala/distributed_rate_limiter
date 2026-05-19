@@ -32,6 +32,11 @@ class TokenBucketServiceTest {
         strategy = new LocalTokenBucketStrategy(CAPACITY, REFILL_RATE_PER_MINUTE);
     }
 
+    /** Helper: extracts the boolean allowed flag from a result. */
+    private boolean isAllowed(String userId) {
+        return strategy.allowRequest(userId).allowed();
+    }
+
     // ─────────────────────────────────────────────────────────────────────────
     // 1. Initial request allowed
     // ─────────────────────────────────────────────────────────────────────────
@@ -39,7 +44,9 @@ class TokenBucketServiceTest {
     @Test
     @DisplayName("1. First request for a new user is always allowed")
     void initialRequestIsAllowed() {
-        assertThat(strategy.allowRequest("user-new")).isTrue();
+        boolean allowed = isAllowed("user-new");
+        assertThat(allowed).isTrue();
+        assertThat(strategy.allowRequest("user-new2").retries()).isEqualTo(0);
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -51,12 +58,14 @@ class TokenBucketServiceTest {
     void tokensDecreaseWithEachRequest() {
         // First CAPACITY requests must all be allowed (bucket starts full)
         for (int i = 0; i < (int) CAPACITY; i++) {
-            assertThat(strategy.allowRequest("user-dec"))
+            boolean allowed = isAllowed("user-dec");
+            assertThat(allowed)
                     .as("Request %d should be allowed", i + 1)
                     .isTrue();
         }
         // Next request must be blocked
-        assertThat(strategy.allowRequest("user-dec"))
+        boolean blocked = isAllowed("user-dec");
+        assertThat(blocked)
                 .as("Request after capacity exhausted should be blocked")
                 .isFalse();
     }
@@ -72,7 +81,7 @@ class TokenBucketServiceTest {
         for (int i = 0; i < (int) CAPACITY; i++) {
             strategy.allowRequest("user-refill");
         }
-        assertThat(strategy.allowRequest("user-refill")).isFalse();
+        assertThat(isAllowed("user-refill")).isFalse();
 
         // Manually wind the lastRefillTimestamp back by 60 seconds
         // so the strategy thinks 1 full refill window has elapsed.
@@ -80,7 +89,8 @@ class TokenBucketServiceTest {
         rewindLastRefillBy("user-refill", 60_000L);
 
         // After a full refill window the bucket should be full again → allow
-        assertThat(strategy.allowRequest("user-refill"))
+        boolean refilled = isAllowed("user-refill");
+        assertThat(refilled)
                 .as("After 60 s elapsed, tokens should be refilled and request allowed")
                 .isTrue();
     }
@@ -99,7 +109,8 @@ class TokenBucketServiceTest {
 
         // All subsequent requests must be blocked
         for (int i = 0; i < 20; i++) {
-            assertThat(strategy.allowRequest("user-block"))
+            boolean allowed = isAllowed("user-block");
+            assertThat(allowed)
                     .as("Excess request %d should be blocked", i + 1)
                     .isFalse();
         }
@@ -118,12 +129,14 @@ class TokenBucketServiceTest {
         }
 
         // The (CAPACITY)th request should be allowed (last token consumed)
-        assertThat(strategy.allowRequest("user-boundary"))
+        boolean last = isAllowed("user-boundary");
+        assertThat(last)
                 .as("Request at exact capacity boundary should be allowed")
                 .isTrue();
 
         // The very next request must be blocked (0 tokens left)
-        assertThat(strategy.allowRequest("user-boundary"))
+        boolean over = isAllowed("user-boundary");
+        assertThat(over)
                 .as("Request just past capacity boundary should be blocked")
                 .isFalse();
     }
