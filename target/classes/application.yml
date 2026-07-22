@@ -1,0 +1,31 @@
+server:
+  port: 8080
+
+rate-limiter:
+  # Available strategies: LOCAL, OPTIMISTIC, LUA
+  # Override at runtime via env: RATE_LIMITER_STRATEGY=LUA
+  strategy: ${RATE_LIMITER_STRATEGY:LOCAL}
+  # Experiment defaults — see revised_experiment_plan.md §4
+  capacity: ${RATE_LIMITER_CAPACITY:1000}
+  refill-rate-per-minute: ${RATE_LIMITER_REFILL_RATE_PER_MINUTE:60000}
+  metrics:
+    file-path: ${METRICS_FILE_PATH:metrics.csv}
+
+spring:
+  application:
+    name: rate-limiter-service
+
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}        # blank when Redis requires no auth
+      ssl:
+        enabled: ${REDIS_SSL_ENABLED:false}   # Azure Cache uses SSL on :6380
+      timeout: 2000ms                  # connection / command timeout
+      lettuce:
+        pool:
+          max-active: 256             # high for fault-injection experiments (EXP07-09)
+          max-idle: 16
+          min-idle: 4
+          max-wait: 1000ms            # block time when pool exhausted
